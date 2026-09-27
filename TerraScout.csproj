@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWinUI>true</UseWinUI>
+    <AssemblyName>TerraScout</AssemblyName>
+    <RootNamespace>TerraScout</RootNamespace>
+    <Version>1.0.0</Version>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <!-- Unpackaged (plain .exe) deployment: carry the Windows App SDK runtime
+         alongside the app so no separate runtime install is required. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- Must stay true even though this app is never packaged as MSIX. It gates
+         the targets that emit the app's own resources.pri and compiled .xbf XAML
+         into the publish output; with it false, `dotnet publish` silently drops
+         App.xbf, MainWindow.xbf and TerraScout.pri and the published exe dies at
+         startup inside Microsoft.UI.Xaml.dll with 0xC000027B / E_FAIL. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefaultLanguage>en-US</DefaultLanguage>
+
+    <!-- Embeds the Win32 icon resource used by the taskbar, Alt+Tab and
+         Explorer. Generated from the same Segoe Fluent Icons glyph the title
+         bar draws, via Tools\New-AppIcon.ps1 - see that script before editing
+         the .ico by hand, so the two never drift apart. -->
+    <ApplicationIcon>Assets\TerraScout.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove=".verify/**" />
+    <None Remove=".verify/**" />
+    <!-- Also copied beside the exe so App.OnLaunched can hand a real file path
+         to AppWindow.SetIcon at runtime. ApplicationIcon alone sets the icon
+         the shell reads off the binary, but an unpackaged WinUI window does
+         not pick that up for its own taskbar button - see App.xaml.cs. -->
+    <Content Include="Assets\TerraScout.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+    <!-- Virtual COM port access for USB NMEA 0183 GPS receivers. Not part of the
+         shared framework on .NET 8, so it must be referenced explicitly. -->
+    <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>
