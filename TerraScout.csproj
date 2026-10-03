@@ -15,10 +15,14 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
     <!-- Unpackaged (plain .exe) deployment: carry the Windows App SDK runtime
-         alongside the app so no separate runtime install is required. -->
+         alongside the app so no separate runtime install is required. This has
+         to stay explicit: the MSIX targets default WindowsPackageType to MSIX
+         whenever a Package.appxmanifest sits next to the project, and that file
+         is checked in for Tools\Build-Msix.ps1 to use. The script overrides this
+         to MSIX on the command line; plain builds stay unpackaged. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <!-- Must stay true even though this app is never packaged as MSIX. It gates
+    <!-- Must stay true even for the default unpackaged build. It gates
          the targets that emit the app's own resources.pri and compiled .xbf XAML
          into the publish output; with it false, `dotnet publish` silently drops
          App.xbf, MainWindow.xbf and TerraScout.pri and the published exe dies at
@@ -49,6 +53,13 @@
     <!-- Virtual COM port access for USB NMEA 0183 GPS receivers. Not part of the
          shared framework on .NET 8, so it must be referenced explicitly. -->
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+  </ItemGroup>
+
+  <!-- Tiles and logos referenced by Package.appxmanifest. Scoped to packaged
+       builds so the unpackaged publish output does not carry assets that only
+       the Start menu and the Store read. -->
+  <ItemGroup Condition="'$(WindowsPackageType)' != 'None'">
+    <Content Include="Assets\Package\*.png" />
   </ItemGroup>
 
 </Project>

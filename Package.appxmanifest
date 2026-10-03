@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+  MSIX identity for the packaged build. The default build is still unpackaged
+  (WindowsPackageType is None in TerraScout.csproj) - this manifest is only
+  consumed when Tools\Build-Msix.ps1 overrides that, so its mere presence does
+  not change `dotnet build` or `dotnet publish`.
+
+  Version must stay in step with <Version> in TerraScout.csproj; Build-Msix.ps1
+  fails the build if the two drift. Publisher must match the subject of the
+  certificate the package is signed with, or Windows rejects the install.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="130public.TerraScout"
+    Publisher="CN=130public"
+    Version="1.0.0.0" />
+
+  <Properties>
+    <DisplayName>TerraScout</DisplayName>
+    <PublisherDisplayName>130public</PublisherDisplayName>
+    <Logo>Assets\Package\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- Matches TargetPlatformMinVersion in TerraScout.csproj. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <!-- Windows.FullTrustApplication: this is a desktop app that happens to ship
+         as MSIX, not a sandboxed UWP app. It keeps full file-system and serial
+         port access, which the tile cache and the USB GPS receiver both need. -->
+    <Application Id="App" Executable="TerraScout.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="TerraScout"
+        Description="Offline public-land and dispersed-camping mapper"
+        BackgroundColor="#1A1A1A"
+        Square150x150Logo="Assets\Package\Square150x150Logo.png"
+        Square44x44Logo="Assets\Package\Square44x44Logo.png">
+        <uap:DefaultTile
+          ShortName="TerraScout"
+          Square71x71Logo="Assets\Package\Square71x71Logo.png"
+          Square310x310Logo="Assets\Package\Square310x310Logo.png"
+          Wide310x150Logo="Assets\Package\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\Package\SplashScreen.png" BackgroundColor="#1A1A1A" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Tile downloads from the federal and Esri endpoints. -->
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Windows location provider, used when no NMEA receiver is attached.
+         DeviceCapability entries have to follow the plain ones: the manifest
+         schema sequences capabilities before device capabilities. -->
+    <DeviceCapability Name="location" />
+    <!-- USB NMEA 0183 receivers over a virtual COM port. -->
+    <DeviceCapability Name="serialcommunication">
+      <Device Id="any">
+        <Function Type="name:serialPort" />
+      </Device>
+    </DeviceCapability>
+  </Capabilities>
+</Package>
