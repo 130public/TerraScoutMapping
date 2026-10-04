@@ -271,22 +271,83 @@ dotnet publish -c Release -r win-arm64 --self-contained true -o dist\win-arm64
 dotnet publish -c Release -r win-x64   --self-contained true -o dist\win-x64
 ```
 
-The app is deployed unpackaged (a plain `TerraScout.exe`) and carries the
+The default deployment is unpackaged (a plain `TerraScout.exe`) and carries the
 Windows App SDK runtime alongside it, so no separate runtime install is needed.
 Framework-dependent builds are smaller but require the matching-architecture
 .NET 8 Desktop Runtime — note that an ARM64 machine does *not* include the x64
-runtime by default.
+runtime by default. See [MSIX package](#msix-package) for the installable form.
 
-`EnableMsixTooling` must stay `true` in `TerraScout.csproj` even though the app is
-never packaged as MSIX. It gates the targets that emit the app's own
-`TerraScout.pri` into the publish output. With it `false` the build and the
-`bin\` output are fine, but `dotnet publish` silently omits that file and the
-published `TerraScout.exe` dies at startup inside `Microsoft.UI.Xaml.dll` with
-`0xC000027B` (stowed exception, `E_FAIL`) and no managed stack trace.
+`EnableMsixTooling` must stay `true` in `TerraScout.csproj`. It gates the targets
+that emit the app's own `TerraScout.pri` into the publish output. With it `false`
+the build and the `bin\` output are fine, but `dotnet publish` silently omits
+that file and the published `TerraScout.exe` dies at startup inside
+`Microsoft.UI.Xaml.dll` with `0xC000027B` (stowed exception, `E_FAIL`) and no
+managed stack trace.
 
 Stop any running `TerraScout.exe` before building or publishing — a live process
 holds a lock on the output and fails the copy with an opaque `MSB3027` error that
 does not mention the running app.
+
+### MSIX package
+
+`Tools\New-MsixPackage.ps1` produces an installable, signed MSIX in `dist\msix`.
+Windows refuses to install an unsigned package, so create a development
+certificate first. This is a one-time setup:
+
+```powershell
+pwsh -NoProfile -File Tools\New-SigningCert.ps1
+```
+
+It prints a thumbprint and writes a `.cer` to `%USERPROFILE%\.terrascout`. Trust
+it once from an **elevated** prompt — a self-signed certificate is not trusted
+until it is in the machine's `TrustedPeople` store, and installing without this
+fails with `0x80073CF0` / `0x800B0109`:
+
+```powershell
+Import-Certificate -FilePath $HOME\.terrascout\TerraScoutDev.cer `
+    -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+```
+
+Then build, and install:
+
+```powershell
+pwsh -NoProfile -File Tools\New-MsixPackage.ps1 -CertThumbprint <thumbprint>
+Add-AppxPackage -Path dist\msix\TerraScout-1.0.0.0-arm64.msix
+```
+
+Pass `-Rid win-x64` for the Intel build and `-Version` to stamp a different
+package version — Windows only treats a package as an upgrade when the version
+increases. `-SkipPublish` repacks the existing payload without rebuilding.
+
+Notes on how it is put together:
+
+- There is no Visual Studio on the build machines, so the MSBuild appx targets
+  are unavailable. The script drives `makeappx.exe` and `signtool.exe` from the
+  Windows SDK over a normal `dotnet publish` payload instead.
+- `Package.appxmanifest` is the checked-in template. The script stamps `Version`
+  and `ProcessorArchitecture` into a copy and writes it to the staging folder as
+  `AppxManifest.xml`.
+- `<Identity Name>` must stay `TerraScout`. The build's `TerraScout.pri` is
+  renamed to `resources.pri` for the package, and its root resource map is named
+  after the assembly; a mismatch breaks `ms-appx:///` lookups at startup.
+  Re-indexing the payload with `makepri new` instead of renaming fails with
+  `PRI175` / `PRI277`, because the folder and PRI indexers both find files such
+  as `Microsoft.UI.Xaml\Assets\NoiseAsset_256X256_PNG.png`.
+- `Publisher` in the manifest must match the signing certificate's subject
+  exactly (`CN=TerraScout Dev` by default). Change both together to use a real
+  code signing certificate.
+- The tile and splash images in `Assets\Package` are generated from the same
+  glyph as the app icon — see [App icon](#app-icon) — by
+  `Tools\New-PackageAssets.ps1`.
+- Never commit a `.pfx` or `.cer`; `.gitignore` already excludes both, along
+  with `*.msix` and `dist\`.
+
+**Where settings go when packaged.** Windows redirects a packaged app's writes
+to `%LOCALAPPDATA%`, so `tracks.json`, `waypoints.json` and the tile cache move
+from `%LOCALAPPDATA%\TerraScout` to
+`%LOCALAPPDATA%\Packages\TerraScout_<hash>\LocalCache\Local\TerraScout`. The
+unpackaged build does not see data saved by the packaged one, and uninstalling
+the package deletes it.
 
 ### App icon
 
