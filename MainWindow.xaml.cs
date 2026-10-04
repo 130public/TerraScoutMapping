@@ -64,7 +64,8 @@ public sealed partial class MainWindow : Window
         RefreshWaypointList();
 
         _track.Load();
-        _map.Track = _track.Points;
+        _map.Tracks = _track.Datasets;
+        RefreshTrackList();
 
         _gps = new GpsService(DispatcherQueue);
         _gps.FixReceived += OnGpsFix;
@@ -782,6 +783,10 @@ public sealed partial class MainWindow : Window
         if (++_pointsSinceSave < TrackAutosaveInterval) return;
         _pointsSinceSave = 0;
         _track.Save();
+
+        // Rebuilding the list resets focus, so the per-row totals are only
+        // refreshed on the same cadence as the autosave.
+        RefreshTrackList();
     }
 
     private static string DescribeFix(GpsFix fix)
@@ -820,7 +825,31 @@ public sealed partial class MainWindow : Window
     private void Follow_Changed(object sender, RoutedEventArgs e)
     {
         if (_syncingFollow) return;
-        _map.SetFollowGps(FollowCheck.IsChecked == true);
+        SetFollow(FollowCheck.IsChecked == true, syncUi: false);
+    }
+
+    /// <summary>
+    /// Applies a follow request from either the checkbox or the map button.
+    /// Starting to follow opens a fresh data set, so each outing is recorded
+    /// and exported on its own rather than appended to the previous trip.
+    /// </summary>
+    private void SetFollow(bool follow, bool syncUi = true)
+    {
+        _map.SetFollowGps(follow);
+        if (syncUi) SyncFollowUi(follow);
+        if (follow) BeginDataset();
+    }
+
+    private void BeginDataset()
+    {
+        var dataset = _track.StartNew();
+        _map.ActiveTrackId = dataset.Id;
+        _pointsSinceSave = 0;
+        _track.Save();
+
+        RefreshTrackList(dataset.Id);
+        UpdateTrackStats();
+        _map.Invalidate();
     }
 
     /// <summary>
@@ -849,8 +878,7 @@ public sealed partial class MainWindow : Window
         }
 
         var follow = !_map.FollowGps;
-        _map.SetFollowGps(follow);
-        SyncFollowUi(follow);
+        SetFollow(follow);
         if (follow && _map.Zoom < 13) _map.Zoom = 14;
     }
 
@@ -872,27 +900,131 @@ public sealed partial class MainWindow : Window
         _track.IsRecording = RecordBtn.IsChecked == true;
         RecordBtnText.Text = _track.IsRecording ? "Recording — tap to stop" : "Record track";
 
-        if (!_track.IsRecording) _track.Save();
-        UpdateTrackStats();
-    }
-
-    private void UpdateTrackStats() => TrackStatsText.Text = _track.Summary();
-
-    private async void ExportTrack_Click(object sender, RoutedEventArgs e)
-    {
-        if (_track.Points.Count < 2)
+        // Recording without following still needs somewhere to put the points.
+        if (_track.IsRecording && _track.Active is null)
         {
-            await ShowMessageAsync("TerraScout", "Record at least two track points first.");
+            BeginDataset();
             return;
         }
 
-        var path = await PickGpxPathAsync($"terrascout-track-{DateTime.Now:yyyy-MM-dd}");
+        if (!_track.IsRecording) _track.Save();
+        RefreshTrackList();
+        UpdateTrackStats();
+    }
+
+    private void UpdateTrackStats() =>
+        TrackStatsText.Text = _track.Active is { } active
+            ? $"{active.DisplayName}  ·  {active.Summary()}"
+            : "No data set yet. Turn on \u201CFollow my position\u201D to start one.";
+
+    /// <summary>One row in the data set list. Public so XAML binding can read it.</summary>
+    public sealed class TrackListItem
+    {
+        public TrackListItem(TrackDataset dataset, bool isActive)
+        {
+            Dataset = dataset;
+            Title = isActive ? $"{dataset.DisplayName}  (active)" : dataset.DisplayName;
+            Detail = dataset.Summary();
+        }
+
+        public TrackDataset Dataset { get; }
+        public string Title { get; }
+        public string Detail { get; }
+    }
+
+    /// <summary>
+    /// Rebuilds the data set list, keeping the selection pointed at the same
+    /// data set. Rows are snapshots, so any change forces a full rebuild.
+    /// </summary>
+    private void RefreshTrackList(string? selectId = null)
+    {
+        var keepId = selectId ?? SelectedDataset()?.Id;
+
+        TrackList.Items.Clear();
+        foreach (var dataset in _track.Datasets)
+            TrackList.Items.Add(new TrackListItem(dataset, ReferenceEquals(dataset, _track.Active)));
+
+        TrackList.SelectedIndex = keepId is null ? -1 : IndexOfDataset(keepId);
+    }
+
+    private int IndexOfDataset(string id)
+    {
+        for (var i = 0; i < _track.Datasets.Count; i++)
+            if (_track.Datasets[i].Id == id) return i;
+        return -1;
+    }
+
+    private TrackDataset? SelectedDataset() =>
+        (TrackList.SelectedItem as TrackListItem)?.Dataset;
+
+    private void TrackList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (SelectedDataset() is not { Points.Count: > 0 } dataset) return;
+
+        // Following GPS would drag the view straight back off the older track.
+        if (_map.FollowGps)
+        {
+            _map.SetFollowGps(false);
+            SyncFollowUi(false);
+        }
+
+        var start = dataset.Points[0];
+        _map.SetCenter(start.Lat, start.Lon);
+        if (_map.Zoom < 13) _map.Zoom = 14;
+    }
+
+    private async void RenameTrack_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedDataset() is not { } dataset)
+        {
+            await ShowMessageAsync("TerraScout", "Select a data set to rename.");
+            return;
+        }
+
+        var current = dataset.DisplayName;
+        var input = new TextBox { Header = "Name", Text = current, SelectionStart = current.Length };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = RootGrid.XamlRoot,
+            Title = "Rename data set",
+            Content = input,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+        var name = input.Text.Trim();
+        dataset.Name = name == TrackDataset.DefaultName(dataset.StartedUtc) ? "" : name;
+
+        _track.Save();
+        RefreshTrackList(dataset.Id);
+        UpdateTrackStats();
+    }
+
+    private async void ExportTrack_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedDataset() is not { } dataset)
+        {
+            await ShowMessageAsync("TerraScout", "Select a data set to export.");
+            return;
+        }
+
+        if (dataset.Points.Count < 2)
+        {
+            await ShowMessageAsync("TerraScout", "This data set needs at least two points.");
+            return;
+        }
+
+        var path = await PickGpxPathAsync(SafeFileName(dataset.DisplayName));
         if (path is null) return;
 
         try
         {
-            _track.ExportGpx(path, $"TerraScout track {DateTime.Now:yyyy-MM-dd HH:mm}");
-            await ShowMessageAsync("TerraScout", $"Exported {_track.Points.Count:N0} track points.");
+            dataset.ExportGpx(path);
+            await ShowMessageAsync("TerraScout", $"Exported {dataset.Points.Count:N0} track points.");
         }
         catch (Exception ex)
         {
@@ -900,19 +1032,42 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void ClearTrack_Click(object sender, RoutedEventArgs e)
+    /// <summary>Strips characters the save picker rejects in a suggested name.</summary>
+    private static string SafeFileName(string name)
     {
-        if (_track.Points.Count == 0) return;
+        var cleaned = new string(name
+            .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)
+            .ToArray())
+            .Trim();
+
+        return cleaned.Length == 0 ? "terrascout-track" : cleaned;
+    }
+
+    private async void DeleteTrack_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedDataset() is not { } dataset)
+        {
+            await ShowMessageAsync("TerraScout", "Select a data set to delete.");
+            return;
+        }
 
         if (!await ConfirmAsync(
-                "Clear track",
-                $"Discard {_track.Points.Count:N0} recorded track points? " +
+                "Delete data set",
+                $"Discard \u201C{dataset.DisplayName}\u201D and its {dataset.Points.Count:N0} points? " +
                 "Export first if you want to keep them.",
-                "Discard"))
+                "Delete"))
             return;
 
-        _track.Clear();
-        _pointsSinceSave = 0;
+        var wasActive = ReferenceEquals(dataset, _track.Active);
+        _track.Remove(dataset);
+
+        if (wasActive)
+        {
+            _map.ActiveTrackId = null;
+            _pointsSinceSave = 0;
+        }
+
+        RefreshTrackList();
         UpdateTrackStats();
         _map.Invalidate();
     }

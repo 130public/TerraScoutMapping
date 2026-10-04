@@ -145,6 +145,8 @@ renders as a map full of warning graphics instead of surfacing as an error.
   drag the marker on the map to reposition it
 - **Live GPS**: your position on the map from either a built-in GNSS chip or a
   USB receiver, with follow mode, breadcrumb track recording, and GPX export
+- **Track data sets**: every outing is recorded separately, and each one can be
+  named, exported as GPX, or deleted on its own
 - Scale bar in both metric and imperial
 - **Copy coordinates**: click or tap the coordinate readout in the bottom-right
   corner to put it on the clipboard, ready to paste into any map app
@@ -221,10 +223,19 @@ on the edge points back to it.
 
 **Track recording** drops a breadcrumb every 6 m of movement, forces a point
 every 30 s while stationary, and discards any fix worse than 100 m accuracy so
-Wi-Fi positions never corrupt a real track. The log autosaves to
-`%LOCALAPPDATA%\TerraScout\track.json` and exports as a GPX 1.1 `<trk>` with
-elevation, UTC timestamps and satellite counts — importable into BaseCamp, Gaia
-or onX.
+Wi-Fi positions never corrupt a real track.
+
+Points go into a **data set**, and a new one is started every time you turn on
+**Follow my position** — so a weekend of separate outings does not collapse into
+one continuous line. Data sets are listed under the record button with their
+point count, distance and duration; the one being recorded draws brighter on the
+map than the rest. Each can be renamed, exported, or deleted individually, and
+double-clicking one jumps the map to where it started.
+
+All data sets autosave to `%LOCALAPPDATA%\TerraScout\tracks.json` (a track file
+from an earlier version is imported on first run). Export writes a GPX 1.1
+`<trk>` with elevation, UTC timestamps and satellite counts — importable into
+BaseCamp, Gaia or onX.
 
 Serial support comes from the `System.IO.Ports` package. It is not part of the
 .NET 8 shared framework and has to be referenced explicitly.
@@ -288,7 +299,8 @@ Two separate mechanisms are needed, and both are load-bearing:
 ## Tests
 
 The camera and projection math lives in `Models\MapCamera.cs`, and the GPS
-parsing and track logic in `Services\NmeaParser.cs` and `Models\TrackLog.cs`.
+parsing and track logic in `Services\NmeaParser.cs`, `Models\TrackLog.cs` and
+`Models\TrackDataset.cs`.
 All are deliberately free of any WinUI, Win2D, or `Windows.Foundation` reference
 so they can be exercised without a XAML tree, a dispatcher, or a render device.
 

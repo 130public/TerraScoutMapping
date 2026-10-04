@@ -353,23 +353,58 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap" />
 
+                            <TextBlock Text="DATA SETS"
+                                       Style="{StaticResource SectionHeaderTextStyle}" />
+
+                            <TextBlock Text="A new data set starts each time you turn on &quot;Follow my position&quot;."
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+
+                            <ListView x:Name="TrackList" MaxHeight="190"
+                                      SelectionMode="Single"
+                                      DoubleTapped="TrackList_DoubleTapped">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1" Margin="0,4">
+                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Detail}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" HorizontalAlignment="Stretch"
-                                        Click="ExportTrack_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xEDE1;" FontSize="14" />
-                                        <TextBlock Text="Export GPX" />
+                                        Click="RenameTrack_Click"
+                                        ToolTipService.ToolTip="Rename the selected data set">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8AC;" FontSize="14" />
+                                        <TextBlock Text="Rename" />
                                     </StackPanel>
                                 </Button>
                                 <Button Grid.Column="1" HorizontalAlignment="Stretch"
-                                        Click="ClearTrack_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        Click="ExportTrack_Click"
+                                        ToolTipService.ToolTip="Export the selected data set as GPX">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xEDE1;" FontSize="14" />
+                                        <TextBlock Text="Export" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="2" HorizontalAlignment="Stretch"
+                                        Click="DeleteTrack_Click"
+                                        ToolTipService.ToolTip="Delete the selected data set">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                                        <TextBlock Text="Clear" />
+                                        <TextBlock Text="Delete" />
                                     </StackPanel>
                                 </Button>
                             </Grid>
