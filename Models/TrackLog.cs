@@ -1,12 +1,11 @@
-using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Text.Json;
 
 namespace TerraScout.Models;
 
 /// <summary>
-/// Records a breadcrumb trail from GPS fixes and writes it out as a GPX track.
+/// Owns every recorded <see cref="TrackDataset"/> and appends incoming fixes to
+/// the active one.
 ///
 /// Raw reports arrive once per second, which would add thousands of stacked
 /// points while parked. Fixes are therefore only appended once they clear a
@@ -24,8 +23,9 @@ public sealed class TrackLog
     /// <summary>Wild outliers from a degraded fix would spike the distance total.</summary>
     private const double MaxAccuracyMeters = 100.0;
 
-    private readonly List<GpsFix> _points = new();
+    private readonly List<TrackDataset> _datasets = new();
     private readonly string _path;
+    private readonly string _legacyPath;
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
     public TrackLog()
@@ -34,137 +34,130 @@ public sealed class TrackLog
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "TerraScout");
         Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "track.json");
+        _path = Path.Combine(dir, "tracks.json");
+        _legacyPath = Path.Combine(dir, "track.json");
     }
 
-    public IReadOnlyList<GpsFix> Points => _points;
+    public IReadOnlyList<TrackDataset> Datasets => _datasets;
+
+    /// <summary>The dataset new fixes are appended to, or null before the first one.</summary>
+    public TrackDataset? Active { get; private set; }
+
     public bool IsRecording { get; set; }
-    public double DistanceMeters { get; private set; }
 
-    public TimeSpan Duration => _points.Count < 2
-        ? TimeSpan.Zero
-        : _points[^1].TimestampUtc - _points[0].TimestampUtc;
+    /// <summary>
+    /// Opens a dataset for the outing that is about to start. An untouched
+    /// active dataset is reused so toggling follow off and on does not leave a
+    /// trail of empty entries behind.
+    /// </summary>
+    public TrackDataset StartNew()
+    {
+        if (Active is { Points.Count: 0 })
+        {
+            Active.StartedUtc = DateTimeOffset.UtcNow;
+            return Active;
+        }
 
-    /// <summary>Appends a fix when recording and the thresholds are met.</summary>
+        var dataset = new TrackDataset();
+        _datasets.Add(dataset);
+        Active = dataset;
+        return dataset;
+    }
+
+    /// <summary>Appends a fix to the active dataset when recording and the thresholds are met.</summary>
     /// <returns>True when the track actually grew, so the map only repaints then.</returns>
     public bool Add(GpsFix fix)
     {
         if (!IsRecording) return false;
         if (fix.AccuracyM is { } acc && acc > MaxAccuracyMeters) return false;
 
-        if (_points.Count > 0)
+        var target = Active ?? StartNew();
+
+        if (target.Points.Count > 0)
         {
-            var last = _points[^1];
+            var last = target.Points[^1];
             var moved = Mercator.HaversineMeters(last.Lat, last.Lon, fix.Lat, fix.Lon);
             var elapsed = fix.TimestampUtc - last.TimestampUtc;
 
             if (moved < MinDistanceMeters && elapsed < MaxInterval) return false;
 
-            DistanceMeters += moved;
+            target.DistanceMeters += moved;
         }
 
-        _points.Add(fix);
+        target.Points.Add(fix);
         return true;
     }
 
-    public void Clear()
+    public void Remove(TrackDataset dataset)
     {
-        _points.Clear();
-        DistanceMeters = 0;
-        TryDelete();
-    }
-
-    public string Summary()
-    {
-        if (_points.Count == 0) return "No track points recorded.";
-
-        var miles = DistanceMeters / 1609.344;
-        var duration = Duration;
-        var moving = duration.TotalHours > 0.01 ? miles / duration.TotalHours : 0;
-
-        return $"{_points.Count:N0} points  ·  {miles:0.00} mi  ·  " +
-               $"{duration:hh\\:mm\\:ss}" + (moving > 0 ? $"  ·  {moving:0.0} mph avg" : "");
+        if (!_datasets.Remove(dataset)) return;
+        if (ReferenceEquals(Active, dataset)) Active = null;
+        Save();
     }
 
     // ---------- Persistence ----------
 
     /// <summary>
-    /// Mirrors the track to disk so a crash or a dead battery mid-trip does not
-    /// lose the day's route.
+    /// Mirrors every dataset to disk so a crash or a dead battery mid-trip does
+    /// not lose the day's routes.
     /// </summary>
     public void Save()
     {
-        try { File.WriteAllText(_path, JsonSerializer.Serialize(_points, Options)); }
+        try { File.WriteAllText(_path, JsonSerializer.Serialize(_datasets, Options)); }
         catch (IOException) { /* non-fatal */ }
         catch (UnauthorizedAccessException) { /* non-fatal */ }
     }
 
     public void Load()
     {
+        _datasets.Clear();
+        Active = null;
+
         try
         {
-            if (!File.Exists(_path)) return;
+            if (File.Exists(_path))
+            {
+                var restored = JsonSerializer.Deserialize<List<TrackDataset>>(File.ReadAllText(_path));
+                if (restored is { Count: > 0 }) _datasets.AddRange(restored);
+            }
+            else if (File.Exists(_legacyPath))
+            {
+                MigrateLegacyTrack();
+            }
 
-            var restored = JsonSerializer.Deserialize<List<GpsFix>>(File.ReadAllText(_path));
-            if (restored is not { Count: > 0 }) return;
-
-            _points.Clear();
-            _points.AddRange(restored);
-
-            DistanceMeters = 0;
-            for (var i = 1; i < _points.Count; i++)
-                DistanceMeters += Mercator.HaversineMeters(
-                    _points[i - 1].Lat, _points[i - 1].Lon, _points[i].Lat, _points[i].Lon);
+            foreach (var dataset in _datasets)
+                dataset.RecalculateDistance();
         }
         catch
         {
-            _points.Clear();
-            DistanceMeters = 0;
+            _datasets.Clear();
         }
     }
 
-    private void TryDelete()
+    /// <summary>
+    /// Folds the single pre-dataset track file into the first dataset so an
+    /// upgrade does not silently drop the last recorded trip.
+    /// </summary>
+    private void MigrateLegacyTrack()
     {
-        try { if (File.Exists(_path)) File.Delete(_path); }
+        var points = JsonSerializer.Deserialize<List<GpsFix>>(File.ReadAllText(_legacyPath));
+        if (points is not { Count: > 0 }) return;
+
+        _datasets.Add(new TrackDataset
+        {
+            Name = "Imported track",
+            StartedUtc = points[0].TimestampUtc,
+            Points = points
+        });
+
+        Save();
+        TryDelete(_legacyPath);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
         catch (IOException) { /* non-fatal */ }
         catch (UnauthorizedAccessException) { /* non-fatal */ }
     }
-
-    // ---------- Export ----------
-
-    /// <summary>
-    /// Writes a GPX 1.1 track. Elevation and timestamps are included so the file
-    /// imports cleanly into Garmin BaseCamp, Gaia and onX.
-    /// </summary>
-    public void ExportGpx(string path, string name = "TerraScout track")
-    {
-        var inv = CultureInfo.InvariantCulture;
-        var sb = new StringBuilder();
-
-        sb.AppendLine("""<?xml version="1.0" encoding="UTF-8"?>""");
-        sb.AppendLine("""<gpx version="1.1" creator="TerraScout" xmlns="http://www.topografix.com/GPX/1/1">""");
-        sb.AppendLine("  <trk>");
-        sb.AppendLine($"    <name>{Escape(name)}</name>");
-        sb.AppendLine("    <trkseg>");
-
-        foreach (var p in _points)
-        {
-            sb.AppendLine(string.Format(inv, """      <trkpt lat="{0}" lon="{1}">""", p.Lat, p.Lon));
-            if (p.AltitudeM is { } ele)
-                sb.AppendLine(string.Format(inv, "        <ele>{0:F1}</ele>", ele));
-            sb.AppendLine($"        <time>{p.TimestampUtc.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}</time>");
-            if (p.Satellites > 0)
-                sb.AppendLine($"        <sat>{p.Satellites}</sat>");
-            sb.AppendLine("      </trkpt>");
-        }
-
-        sb.AppendLine("    </trkseg>");
-        sb.AppendLine("  </trk>");
-        sb.AppendLine("</gpx>");
-
-        File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-    }
-
-    private static string Escape(string s) =>
-        s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 }

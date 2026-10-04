@@ -18,10 +18,11 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Custom title bar. The pane toggle sits outside the drag region so
-             its clicks are not swallowed by the title bar. -->
+        <!-- Custom title bar. The pane and settings buttons sit outside the drag
+             region so their clicks are not swallowed by the title bar. -->
         <Grid Grid.Row="0" Height="40" Padding="8,0,0,0">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -35,7 +36,16 @@
                 <FontIcon Glyph="&#xE700;" FontSize="14" />
             </Button>
 
-            <Grid x:Name="AppTitleBar" Grid.Column="1" Padding="10,0,0,0">
+            <Button x:Name="SettingsButton" Grid.Column="1"
+                    Click="Settings_Click"
+                    Width="32" Height="32" Padding="0"
+                    Background="Transparent" BorderThickness="0"
+                    ToolTipService.ToolTip="Settings"
+                    AutomationProperties.Name="Settings">
+                <FontIcon Glyph="&#xE713;" FontSize="14" />
+            </Button>
+
+            <Grid x:Name="AppTitleBar" Grid.Column="2" Padding="10,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE826;" FontSize="14"
                               Foreground="{StaticResource TerraAccentBrush}" />
@@ -52,7 +62,12 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- ============ Side pane ============ -->
+            <!-- ============ Side pane ============
+
+                 Only what needs the map in view to decide on, or what gets
+                 touched while actually moving, lives here. Hardware setup and
+                 housekeeping are on the settings page instead, so the pane
+                 stays scannable at arm's length in a vehicle. -->
             <ScrollViewer x:Name="SidePaneScroll" Grid.Column="0" Padding="10,6,10,10"
                           VerticalScrollBarVisibility="Auto">
 
@@ -79,8 +94,161 @@
 
                 <StackPanel Spacing="2">
 
-                    <!-- Waypoints -->
+                    <!-- Position and tracking: the in-motion loop, so it opens first -->
                     <Expander HorizontalAlignment="Stretch" IsExpanded="True">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE81D;" FontSize="16" />
+                                <TextBlock Text="My position" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Expander.Header>
+                        <StackPanel Spacing="8">
+                            <ToggleSwitch x:Name="GpsToggle" Header="Live position"
+                                          OnContent="On" OffContent="Off"
+                                          Toggled="GpsToggle_Toggled"
+                                          ToolTipService.ToolTip="Choose the receiver in Settings" />
+
+                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    Padding="10,8">
+                                <StackPanel Spacing="3">
+                                    <TextBlock x:Name="GpsCoordText" Text="No fix"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}"
+                                               IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="GpsDetailText"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="GpsStatusText" Text="GPS is off."
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+
+                            <CheckBox x:Name="FollowCheck" Content="Follow my position"
+                                      IsEnabled="False"
+                                      ToolTipService.ToolTip="Keeps the map centred on you, and starts a new track data set"
+                                      Checked="Follow_Changed" Unchecked="Follow_Changed" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="GoToFixBtn" Grid.Column="0" IsEnabled="False"
+                                        HorizontalAlignment="Stretch" Click="GoToFix_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE81D;" FontSize="14" />
+                                        <TextBlock Text="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="MarkHereBtn" Grid.Column="1" IsEnabled="False"
+                                        HorizontalAlignment="Stretch" Click="MarkHere_Click"
+                                        ToolTipService.ToolTip="Drop a camp waypoint at the current position">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE707;" FontSize="14" />
+                                        <TextBlock Text="Mark here" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- Tracks -->
+                    <Expander HorizontalAlignment="Stretch" IsExpanded="True" Margin="0,4,0,0">
+                        <Expander.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon Glyph="&#xE7C8;" FontSize="16" />
+                                <TextBlock Text="Tracks" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Expander.Header>
+                        <StackPanel Spacing="8">
+                            <ToggleButton x:Name="RecordBtn" HorizontalAlignment="Stretch"
+                                          IsEnabled="False" Click="Record_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE7C8;" FontSize="14" />
+                                    <TextBlock x:Name="RecordBtnText" Text="Record track" />
+                                </StackPanel>
+                            </ToggleButton>
+
+                            <TextBlock x:Name="TrackStatsText" Text="No track points recorded."
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" />
+
+                            <ListView x:Name="TrackList" MaxHeight="190"
+                                      SelectionMode="Single"
+                                      DoubleTapped="TrackList_DoubleTapped"
+                                      BorderThickness="1"
+                                      BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                      CornerRadius="{ThemeResource ControlCornerRadius}"
+                                      ToolTipService.ToolTip="A new data set starts each time you turn on Follow my position. Double-click one to jump to where it started.">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnSpacing="6" Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Grid.Column="0" MinWidth="0" Width="28"
+                                                      VerticalAlignment="Top"
+                                                      IsChecked="{Binding IsVisible}"
+                                                      Checked="TrackVisible_Changed"
+                                                      Unchecked="TrackVisible_Changed"
+                                                      ToolTipService.ToolTip="Show this data set on the map"
+                                                      AutomationProperties.Name="Show this data set on the map" />
+                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Detail}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" HorizontalAlignment="Stretch"
+                                        Click="RenameTrack_Click"
+                                        ToolTipService.ToolTip="Rename the selected data set">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8AC;" FontSize="14" />
+                                        <TextBlock Text="Rename" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="1" HorizontalAlignment="Stretch"
+                                        Click="ExportTrack_Click"
+                                        ToolTipService.ToolTip="Export the selected data set as GPX">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xEDE1;" FontSize="14" />
+                                        <TextBlock Text="Export" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="2" HorizontalAlignment="Stretch"
+                                        Click="DeleteTrack_Click"
+                                        ToolTipService.ToolTip="Delete the selected data set">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                        <TextBlock Text="Delete" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </Expander>
+
+                    <!-- Waypoints -->
+                    <Expander HorizontalAlignment="Stretch" IsExpanded="False" Margin="0,4,0,0">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE707;" FontSize="16" />
@@ -88,18 +256,14 @@
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel Spacing="8">
-                            <TextBlock Text="Right-click (or touch and hold) the map to drop a camp marker. Select a camp to edit it, then drag its ring on the map to move it."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-
                             <ListView x:Name="WaypointList" Height="130"
                                       SelectionMode="Single"
                                       SelectionChanged="WaypointList_SelectionChanged"
                                       DoubleTapped="WaypointList_DoubleTapped"
                                       BorderThickness="1"
                                       BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                      CornerRadius="{ThemeResource ControlCornerRadius}" />
+                                      CornerRadius="{ThemeResource ControlCornerRadius}"
+                                      ToolTipService.ToolTip="Right-click (or touch and hold) the map to drop a camp marker. Select a camp to edit it, then drag its ring on the map to move it." />
 
                             <Grid ColumnSpacing="8" RowSpacing="8">
                                 <Grid.ColumnDefinitions>
@@ -136,46 +300,31 @@
                         </StackPanel>
                     </Expander>
 
-                    <!-- Basemap -->
+                    <!-- Map layers. Basemap, roads and land status were three
+                         separate expanders; they are judged by looking at the
+                         same map, so they read better as one list. -->
                     <Expander x:Name="LayersExpander" HorizontalAlignment="Stretch"
                               IsExpanded="True" Margin="0,4,0,0">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE81E;" FontSize="16" />
-                                <TextBlock Text="Basemap" VerticalAlignment="Center" />
+                                <TextBlock Text="Map layers" VerticalAlignment="Center" />
                             </StackPanel>
                         </Expander.Header>
-                        <ComboBox x:Name="BasemapPanel" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="Basemap" />
-                    </Expander>
+                        <StackPanel Spacing="6">
+                            <ComboBox x:Name="BasemapPanel" HorizontalAlignment="Stretch"
+                                      Header="Basemap"
+                                      AutomationProperties.Name="Basemap" />
 
-                    <!-- Roads -->
-                    <Expander HorizontalAlignment="Stretch" IsExpanded="True" Margin="0,4,0,0">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE80C;" FontSize="16" />
-                                <TextBlock Text="Roads" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <StackPanel Spacing="2">
-                            <TextBlock Text="Stack as many as you need. They overlap where coverage overlaps, so lower the opacity on the ones you want to sit underneath."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,0,0,4" />
+                            <TextBlock Text="ROADS" Margin="0,6,0,0"
+                                       Style="{StaticResource SectionHeaderTextStyle}"
+                                       ToolTipService.ToolTip="Stack as many as you need. They overlap where coverage overlaps, so lower the opacity on the ones you want to sit underneath." />
                             <StackPanel x:Name="RoadPanel" Spacing="2" />
-                        </StackPanel>
-                    </Expander>
 
-                    <!-- Public land overlays -->
-                    <Expander HorizontalAlignment="Stretch" IsExpanded="True" Margin="0,4,0,0">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE7C1;" FontSize="16" />
-                                <TextBlock Text="Public land overlays" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <StackPanel x:Name="OverlayPanel" Spacing="0" />
+                            <TextBlock Text="PUBLIC LAND" Margin="0,6,0,0"
+                                       Style="{StaticResource SectionHeaderTextStyle}" />
+                            <StackPanel x:Name="OverlayPanel" Spacing="0" />
+                        </StackPanel>
                     </Expander>
 
                     <!-- Go to location -->
@@ -186,27 +335,23 @@
                                 <TextBlock Text="Go to location" VerticalAlignment="Center" />
                             </StackPanel>
                         </Expander.Header>
-                        <StackPanel Spacing="6">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="CoordBox" Grid.Column="0"
-                                         PlaceholderText="38.5733, -109.5498"
-                                         ToolTipService.ToolTip="Latitude, longitude" />
-                                <Button x:Name="GoBtn" Grid.Column="1" Content="Go"
-                                        Click="GoBtn_Click" />
-                            </Grid>
-                            <TextBlock Text="Enter decimal degrees as latitude, longitude."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="CoordBox" Grid.Column="0"
+                                     PlaceholderText="38.5733, -109.5498"
+                                     ToolTipService.ToolTip="Decimal degrees, as latitude, longitude" />
+                            <Button x:Name="GoBtn" Grid.Column="1" Content="Go"
+                                    Click="GoBtn_Click" />
+                        </Grid>
                     </Expander>
 
-                    <!-- Offline download -->
-                    <Expander HorizontalAlignment="Stretch" IsExpanded="False" Margin="0,4,0,0">
+                    <!-- Offline download. Stays in the pane because the region
+                         it caches is whatever the map is showing right now; the
+                         zoom range it uses is on the settings page. -->
+                    <Expander HorizontalAlignment="Stretch" IsExpanded="False" Margin="0,4,0,8">
                         <Expander.Header>
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon Glyph="&#xE896;" FontSize="16" />
@@ -214,35 +359,18 @@
                             </StackPanel>
                         </Expander.Header>
                         <StackPanel Spacing="8">
-                            <TextBlock Text="Downloads every tile in the current view for the selected zoom range."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <ComboBox x:Name="MinZoomBox" Grid.Column="0" Header="Min zoom"
-                                          HorizontalAlignment="Stretch"
-                                          SelectionChanged="ZoomRange_Changed" />
-                                <ComboBox x:Name="MaxZoomBox" Grid.Column="1" Header="Max zoom"
-                                          HorizontalAlignment="Stretch"
-                                          SelectionChanged="ZoomRange_Changed" />
-                            </Grid>
-
                             <TextBlock x:Name="EstimateText"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" />
+                                       TextWrapping="Wrap"
+                                       ToolTipService.ToolTip="Caches every tile in the current view. Change the zoom range in Settings." />
 
                             <InfoBar x:Name="BasemapWarning" Severity="Warning" IsOpen="False"
                                      IsClosable="False" Title="Basemap will not be saved" />
 
                             <InfoBar x:Name="EstimateWarning" Severity="Warning" IsOpen="False"
                                      IsClosable="False" Title="Very large region"
-                                     Message="Zoom in or lower the max zoom before downloading." />
+                                     Message="Zoom in, or lower the max zoom in Settings, before downloading." />
 
                             <Button x:Name="DownloadBtn" Content="Download this region"
                                     Style="{StaticResource AccentButtonStyle}"
@@ -257,147 +385,6 @@
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Expander>
-
-                    <!-- GPS -->
-                    <Expander HorizontalAlignment="Stretch" IsExpanded="False" Margin="0,4,0,0">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE81D;" FontSize="16" />
-                                <TextBlock Text="GPS" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <StackPanel Spacing="8">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ComboBox x:Name="GpsSourceBox" Grid.Column="0" Header="Receiver"
-                                          HorizontalAlignment="Stretch"
-                                          AutomationProperties.Name="GPS receiver" />
-                                <Button x:Name="GpsRefreshBtn" Grid.Column="1"
-                                        VerticalAlignment="Bottom" Height="32" Width="32"
-                                        Padding="0" Click="GpsRefresh_Click"
-                                        ToolTipService.ToolTip="Rescan serial ports"
-                                        AutomationProperties.Name="Rescan serial ports">
-                                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                                </Button>
-                            </Grid>
-
-                            <ToggleSwitch x:Name="GpsToggle" Header="Live position"
-                                          OnContent="On" OffContent="Off"
-                                          Toggled="GpsToggle_Toggled" />
-
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                    BorderThickness="1"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    CornerRadius="{ThemeResource ControlCornerRadius}"
-                                    Padding="10,8">
-                                <StackPanel Spacing="3">
-                                    <TextBlock x:Name="GpsCoordText" Text="No fix"
-                                               Style="{StaticResource BodyStrongTextBlockStyle}"
-                                               IsTextSelectionEnabled="True" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="GpsDetailText"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-
-                            <TextBlock x:Name="GpsStatusText" Text="GPS is off."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-
-                            <CheckBox x:Name="FollowCheck" Content="Follow my position"
-                                      IsEnabled="False"
-                                      Checked="Follow_Changed" Unchecked="Follow_Changed" />
-
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="GoToFixBtn" Grid.Column="0" IsEnabled="False"
-                                        HorizontalAlignment="Stretch" Click="GoToFix_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE81D;" FontSize="14" />
-                                        <TextBlock Text="Center" />
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="MarkHereBtn" Grid.Column="1" IsEnabled="False"
-                                        HorizontalAlignment="Stretch" Click="MarkHere_Click"
-                                        ToolTipService.ToolTip="Drop a camp waypoint at the current position">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE707;" FontSize="14" />
-                                        <TextBlock Text="Mark here" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-
-                            <TextBlock Text="TRACK RECORDING"
-                                       Style="{StaticResource SectionHeaderTextStyle}" />
-
-                            <ToggleButton x:Name="RecordBtn" HorizontalAlignment="Stretch"
-                                          IsEnabled="False" Click="Record_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE7C8;" FontSize="14" />
-                                    <TextBlock x:Name="RecordBtnText" Text="Record track" />
-                                </StackPanel>
-                            </ToggleButton>
-
-                            <TextBlock x:Name="TrackStatsText" Text="No track points recorded."
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" />
-
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" HorizontalAlignment="Stretch"
-                                        Click="ExportTrack_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xEDE1;" FontSize="14" />
-                                        <TextBlock Text="Export GPX" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Grid.Column="1" HorizontalAlignment="Stretch"
-                                        Click="ClearTrack_Click">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                                        <TextBlock Text="Clear" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-                        </StackPanel>
-                    </Expander>
-
-                    <!-- Cache -->
-                    <Expander HorizontalAlignment="Stretch" IsExpanded="False" Margin="0,4,0,8">
-                        <Expander.Header>
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon Glyph="&#xE8B7;" FontSize="16" />
-                                <TextBlock Text="Tile cache" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Expander.Header>
-                        <StackPanel Spacing="8">
-                            <ToggleSwitch x:Name="OfflineToggle" Header="Offline mode"
-                                          OnContent="Cache only" OffContent="Allow network"
-                                          Toggled="Offline_Toggled" />
-                            <TextBlock x:Name="CacheText"
-                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                            <Button HorizontalAlignment="Stretch" Click="ClearCache_Click">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                                    <TextBlock Text="Clear cache" />
-                                </StackPanel>
-                            </Button>
                         </StackPanel>
                     </Expander>
                 </StackPanel>
@@ -432,6 +419,136 @@
                         </Button>
                     </StackPanel>
                 </Border>
+            </Grid>
+
+            <!-- ============ Settings =============
+
+                 Covers the whole content area rather than docking beside the
+                 map: nothing here is judged against what the map is showing,
+                 and a full-width page gives the controls room to breathe. -->
+            <Grid x:Name="SettingsPage" Grid.Column="0" Grid.ColumnSpan="2"
+                  Visibility="Collapsed"
+                  Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10"
+                            Margin="20,14,20,10" VerticalAlignment="Center">
+                    <Button Click="SettingsBack_Click" Width="34" Height="34" Padding="0"
+                            ToolTipService.ToolTip="Back to the map"
+                            AutomationProperties.Name="Back to the map">
+                        <FontIcon Glyph="&#xE72B;" FontSize="14" />
+                    </Button>
+                    <TextBlock Text="Settings" VerticalAlignment="Center"
+                               Style="{StaticResource TitleTextBlockStyle}" />
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="1" Padding="20,0,20,20"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="12" MaxWidth="680" HorizontalAlignment="Left">
+
+                        <!-- GPS receiver -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="GPS receiver"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Auto-detect probes every serial port for an NMEA receiver, then falls back to Windows location. Pick a port directly if you know which one the receiver is on."
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="GpsSourceBox" Grid.Column="0" Header="Receiver"
+                                              HorizontalAlignment="Stretch"
+                                              AutomationProperties.Name="GPS receiver" />
+                                    <Button x:Name="GpsRefreshBtn" Grid.Column="1"
+                                            VerticalAlignment="Bottom" Height="32" Width="32"
+                                            Padding="0" Click="GpsRefresh_Click"
+                                            ToolTipService.ToolTip="Rescan serial ports"
+                                            AutomationProperties.Name="Rescan serial ports">
+                                        <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                    </Button>
+                                </Grid>
+
+                                <TextBlock x:Name="GpsPortsText"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Download zoom range -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Offline download"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="The zoom range every region download covers. A wider range multiplies the tile count fast — each extra zoom level is roughly four times the tiles of the one below it."
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+
+                                <Grid ColumnSpacing="10" HorizontalAlignment="Left">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="140" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="MinZoomBox" Grid.Column="0" Header="Min zoom"
+                                              HorizontalAlignment="Stretch"
+                                              SelectionChanged="ZoomRange_Changed" />
+                                    <ComboBox x:Name="MaxZoomBox" Grid.Column="1" Header="Max zoom"
+                                              HorizontalAlignment="Stretch"
+                                              SelectionChanged="ZoomRange_Changed" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Tile cache -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                BorderThickness="1"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                CornerRadius="{ThemeResource OverlayCornerRadius}"
+                                Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Tile cache"
+                                           Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Offline mode draws only from the disk cache, so a dead or metered connection never stalls the map."
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+
+                                <ToggleSwitch x:Name="OfflineToggle" Header="Offline mode"
+                                              OnContent="Cache only" OffContent="Allow network"
+                                              Toggled="Offline_Toggled" />
+
+                                <TextBlock x:Name="CacheText"
+                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+
+                                <Button HorizontalAlignment="Left" Click="ClearCache_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                        <TextBlock Text="Clear cache" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
     </Grid>

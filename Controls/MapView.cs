@@ -91,6 +91,7 @@ public sealed class MapView : UserControl
     private static readonly Color AccuracyFill = Color.FromArgb(38, 0x2E, 0x9B, 0xFF);
     private static readonly Color AccuracyStroke = Color.FromArgb(110, 0x2E, 0x9B, 0xFF);
     private static readonly Color TrackColor = Color.FromArgb(0xFF, 0x36, 0xD3, 0x99);
+    private static readonly Color TrackInactiveColor = Color.FromArgb(0xFF, 0x1F, 0x7C, 0x5D);
 
     private readonly MapCamera _camera = new();
 
@@ -149,10 +150,13 @@ public sealed class MapView : UserControl
     private DateTime _fixReceivedAt;
 
     /// <summary>
-    /// The recorded breadcrumb trail, owned by the window's <see cref="TrackLog"/>
-    /// and drawn live as it grows.
+    /// The recorded breadcrumb datasets, owned by the window's <see cref="TrackLog"/>
+    /// and drawn live as the active one grows.
     /// </summary>
-    public IReadOnlyList<GpsFix>? Track { get; set; }
+    public IReadOnlyList<TrackDataset>? Tracks { get; set; }
+
+    /// <summary>Id of the dataset currently being recorded, drawn brighter than the rest.</summary>
+    public string? ActiveTrackId { get; set; }
 
     /// <summary>Keeps the map centered on each incoming fix.</summary>
     public bool FollowGps { get; private set; }
@@ -602,31 +606,41 @@ public sealed class MapView : UserControl
     }
 
     /// <summary>
-    /// Draws the recorded breadcrumb trail. Segments entirely outside the
+    /// Draws each recorded breadcrumb dataset. Segments entirely outside the
     /// viewport are skipped, which keeps a long multi-hour track cheap to draw
     /// while zoomed in.
     /// </summary>
     private void DrawTrack(CanvasDrawingSession ds, double scale, double originX, double originY)
     {
-        if (Track is not { Count: > 1 }) return;
+        if (Tracks is null) return;
 
-        var prev = new Vector2(
-            (float)(Mercator.LonToNormX(Track[0].Lon) * scale - originX),
-            (float)(Mercator.LatToNormY(Track[0].Lat) * scale - originY));
-
-        for (var i = 1; i < Track.Count; i++)
+        foreach (var dataset in Tracks)
         {
-            var current = new Vector2(
-                (float)(Mercator.LonToNormX(Track[i].Lon) * scale - originX),
-                (float)(Mercator.LatToNormY(Track[i].Lat) * scale - originY));
+            var points = dataset.Points;
+            if (!dataset.Visible || points.Count < 2) continue;
 
-            if (SegmentVisible(prev, current))
+            // Finished datasets are muted so the trail being recorded right now
+            // stays readable where routes overlap.
+            var color = dataset.Id == ActiveTrackId ? TrackColor : TrackInactiveColor;
+
+            var prev = new Vector2(
+                (float)(Mercator.LonToNormX(points[0].Lon) * scale - originX),
+                (float)(Mercator.LatToNormY(points[0].Lat) * scale - originY));
+
+            for (var i = 1; i < points.Count; i++)
             {
-                ds.DrawLine(prev, current, ShadowColor, 5f);
-                ds.DrawLine(prev, current, TrackColor, 2.5f);
-            }
+                var current = new Vector2(
+                    (float)(Mercator.LonToNormX(points[i].Lon) * scale - originX),
+                    (float)(Mercator.LatToNormY(points[i].Lat) * scale - originY));
 
-            prev = current;
+                if (SegmentVisible(prev, current))
+                {
+                    ds.DrawLine(prev, current, ShadowColor, 5f);
+                    ds.DrawLine(prev, current, color, 2.5f);
+                }
+
+                prev = current;
+            }
         }
     }
 
