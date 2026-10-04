@@ -294,6 +294,12 @@ targets ride along with the `Microsoft.WindowsAppSDK` reference, and `MakeAppx`
 and `SignTool` come from the Windows SDK already under
 `Program Files (x86)\Windows Kits\10`.
 
+Note that the packaged layout differs from the unpackaged one: the app's
+resources are merged into the package's `resources.pri` rather than sitting
+beside the exe as `TerraScout.pri`, and the XAML is compiled in rather than
+deployed as loose `.xbf`. Both are expected — don't go looking for the
+unpackaged files inside an installed package.
+
 Two details are easy to get wrong:
 
 - `Version` in `TerraScout.csproj` and `Identity/@Version` in
