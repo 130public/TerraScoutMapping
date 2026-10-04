@@ -18,11 +18,12 @@
          alongside the app so no separate runtime install is required. -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <!-- Must stay true even though this app is never packaged as MSIX. It gates
-         the targets that emit the app's own resources.pri and compiled .xbf XAML
-         into the publish output; with it false, `dotnet publish` silently drops
-         App.xbf, MainWindow.xbf and TerraScout.pri and the published exe dies at
-         startup inside Microsoft.UI.Xaml.dll with 0xC000027B / E_FAIL. -->
+    <!-- Must stay true. It gates the targets that emit the app's own
+         resources.pri and compiled .xbf XAML into the publish output; with it
+         false, `dotnet publish` silently drops App.xbf, MainWindow.xbf and
+         TerraScout.pri and the published exe dies at startup inside
+         Microsoft.UI.Xaml.dll with 0xC000027B / E_FAIL. Tools\New-MsixPackage.ps1
+         also renames that TerraScout.pri to resources.pri for the MSIX. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DefaultLanguage>en-US</DefaultLanguage>
@@ -44,6 +45,18 @@
     <Content Include="Assets\TerraScout.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- MSIX tile, logo and splash images. Copied beside the exe so the publish
+         output can be packed as-is by Tools\New-MsixPackage.ps1; unused by the
+         unpackaged build. Regenerate with Tools\New-PackageAssets.ps1. -->
+    <Content Include="Assets\Package\*.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- Packaging is driven by Tools\New-MsixPackage.ps1, which copies this to
+         the staging folder as AppxManifest.xml. It must not be treated as the
+         project's own appx manifest, or the unpackaged build tries to package. -->
+    <None Remove="Package.appxmanifest" />
+    <None Include="Package.appxmanifest" Pack="false" />
+    <AppxManifest Remove="Package.appxmanifest" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <!-- Virtual COM port access for USB NMEA 0183 GPS receivers. Not part of the
