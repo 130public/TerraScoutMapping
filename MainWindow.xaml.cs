@@ -303,6 +303,22 @@ public sealed partial class MainWindow : Window
         SidePaneScroll.Visibility = _paneOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// Shows the settings page over the map. The map keeps running underneath,
+    /// so GPS, recording and any download in flight are unaffected.
+    /// </summary>
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateCacheText();
+        SettingsPage.Visibility = Visibility.Visible;
+    }
+
+    private void SettingsBack_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsPage.Visibility = Visibility.Collapsed;
+        _map.Focus(FocusState.Programmatic);
+    }
+
     private async void DownloadBtn_Click(object sender, RoutedEventArgs e)
     {
         if (MinZoomBox.SelectedItem is not int minZ || MaxZoomBox.SelectedItem is not int maxZ) return;
@@ -735,7 +751,7 @@ public sealed partial class MainWindow : Window
     {
         BuildGpsSources();
         var ports = NmeaSerialProvider.AvailablePorts();
-        GpsStatusText.Text = ports.Length == 0
+        GpsPortsText.Text = ports.Length == 0
             ? "No serial ports found. Plug in the USB GPS receiver and rescan."
             : $"Serial ports: {string.Join(", ", ports)}";
     }

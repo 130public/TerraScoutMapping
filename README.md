@@ -135,7 +135,8 @@ renders as a map full of warning graphics instead of surfacing as an error.
 - Road coverage for Forest Service system roads (including gated logging
   spurs), Washington DNR state-land logging roads, BLM Oregon/Washington
   timberland roads, and nationwide USGS 4WD tracks
-- Collapsible side panel so the map can use the full screen
+- Collapsible side panel so the map can use the full screen, with hardware setup
+  and housekeeping moved to a separate settings page
 - **Offline region download**: caches every tile in the current view across a
   zoom range, with live progress, cancel, and a pre-flight size estimate
 - Offline mode that renders exclusively from the disk cache
@@ -150,6 +151,19 @@ renders as a map full of warning graphics instead of surfacing as an error.
 - Scale bar in both metric and imperial
 - **Copy coordinates**: click or tap the coordinate readout in the bottom-right
   corner to put it on the clipboard, ready to paste into any map app
+
+## Layout
+
+The side panel holds only what you either judge against the map or reach for
+while moving: your position and the follow toggle, track recording and the data
+set list, camp waypoints, the basemap/roads/public-land layers, a coordinate
+jump box, and the region download button. The download stays here because the
+region it caches is whatever the map is showing.
+
+Everything else is behind the gear in the title bar: the GPS receiver choice and
+serial port rescan, the download zoom range, and offline mode with the tile cache
+size and its clear button. None of those are decided by looking at the map, and
+none belong in reach on a washboard road.
 
 ## Copying coordinates
 
@@ -198,8 +212,8 @@ Double-tapping a row in the list still jumps the map to that camp.
 
 ## GPS
 
-TerraScout reads your position from either of two sources, chosen in the **GPS**
-section of the side panel.
+TerraScout reads your position from either of two sources, chosen under **GPS
+receiver** on the settings page.
 
 **Windows location** uses the built-in `Geolocator`, which covers a tablet's
 internal GNSS chip and falls back to Wi-Fi positioning indoors. Because the app
