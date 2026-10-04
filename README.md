@@ -251,8 +251,8 @@ Framework-dependent builds are smaller but require the matching-architecture
 .NET 8 Desktop Runtime — note that an ARM64 machine does *not* include the x64
 runtime by default.
 
-`EnableMsixTooling` must stay `true` in `TerraScout.csproj` even though the app is
-never packaged as MSIX. It gates the targets that emit the app's own
+`EnableMsixTooling` must stay `true` in `TerraScout.csproj` even for the default
+unpackaged build. It gates the targets that emit the app's own
 `TerraScout.pri` into the publish output. With it `false` the build and the
 `bin\` output are fine, but `dotnet publish` silently omits that file and the
 published `TerraScout.exe` dies at startup inside `Microsoft.UI.Xaml.dll` with
@@ -261,6 +261,61 @@ published `TerraScout.exe` dies at startup inside `Microsoft.UI.Xaml.dll` with
 Stop any running `TerraScout.exe` before building or publishing — a live process
 holds a lock on the output and fails the copy with an opaque `MSB3027` error that
 does not mention the running app.
+
+### MSIX packaging
+
+Packaging is opt-in and does not disturb the unpackaged build: `TerraScout.csproj`
+pins `WindowsPackageType` to `None`, and `Tools\Build-Msix.ps1` overrides it on
+the command line. It publishes x64 and ARM64 self-contained, then merges both
+into one `.msixbundle`, so a single artifact installs natively on a desktop and
+on a Surface Pro — Windows picks the matching package at install time.
+
+```powershell
+pwsh -NoProfile -File Tools\Build-Msix.ps1 -SelfSign
+```
+
+Output lands in `dist\msix\`: the bundle, the two per-architecture `.msix` files
+it contains, and (with `-SelfSign`) `TerraScout.cer`. Pass `-Architectures x64`
+to build just one for a faster local check, or `-CertificatePath cert.pfx
+-CertificatePassword (Read-Host -AsSecureString)` to sign with a real
+certificate. Without either switch the bundle is unsigned and Windows will not
+install it.
+
+A self-signed bundle needs its certificate trusted once, from an **elevated**
+prompt, before the install will go through:
+
+```powershell
+Import-Certificate -FilePath dist\msix\TerraScout.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Add-AppxPackage dist\msix\TerraScout_1.0.0.0.msixbundle
+```
+
+Neither Visual Studio nor the MSIX packaging workload is required. The packaging
+targets ride along with the `Microsoft.WindowsAppSDK` reference, and `MakeAppx`
+and `SignTool` come from the Windows SDK already under
+`Program Files (x86)\Windows Kits\10`.
+
+Note that the packaged layout differs from the unpackaged one: the app's
+resources are merged into the package's `resources.pri` rather than sitting
+beside the exe as `TerraScout.pri`, and the XAML is compiled in rather than
+deployed as loose `.xbf`. Both are expected — don't go looking for the
+unpackaged files inside an installed package.
+
+Two details are easy to get wrong:
+
+- `Version` in `TerraScout.csproj` and `Identity/@Version` in
+  `Package.appxmanifest` must agree. MSIX versions are four-part, so `1.0.0`
+  pairs with `1.0.0.0`. The script fails the build on a mismatch rather than
+  shipping a package whose version misreports its contents.
+- `Identity/@Publisher` must match the signing certificate's subject exactly.
+  `-SelfSign` derives the certificate from the manifest, so the two cannot
+  drift; a real certificate means editing the manifest to match it.
+
+The Start tile, taskbar and Store logos in `Assets\Package\` are generated from
+the same glyph as the app icon:
+
+```powershell
+pwsh -NoProfile -File Tools\New-PackageLogos.ps1
+```
 
 ### App icon
 
