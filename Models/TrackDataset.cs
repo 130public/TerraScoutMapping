@@ -20,6 +20,10 @@ public sealed class TrackDataset
 
     public List<GpsFix> Points { get; set; } = new();
 
+    /// <summary>Whether the trail is drawn on the map. Older outings can be hidden
+    /// so they stop cluttering the view without being deleted.</summary>
+    public bool Visible { get; set; } = true;
+
     /// <summary>Accumulated as points arrive; recomputed after a load.</summary>
     [JsonIgnore]
     public double DistanceMeters { get; set; }

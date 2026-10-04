@@ -617,7 +617,7 @@ public sealed class MapView : UserControl
         foreach (var dataset in Tracks)
         {
             var points = dataset.Points;
-            if (points.Count < 2) continue;
+            if (!dataset.Visible || points.Count < 2) continue;
 
             // Finished datasets are muted so the trail being recorded right now
             // stays readable where routes overlap.

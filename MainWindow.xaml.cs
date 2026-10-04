@@ -925,12 +925,17 @@ public sealed partial class MainWindow : Window
             Dataset = dataset;
             Title = isActive ? $"{dataset.DisplayName}  (active)" : dataset.DisplayName;
             Detail = dataset.Summary();
+            IsVisible = dataset.Visible;
         }
 
         public TrackDataset Dataset { get; }
         public string Title { get; }
         public string Detail { get; }
+        public bool IsVisible { get; }
     }
+
+    /// <summary>Suppresses the per-row visibility handler while the list rebuilds.</summary>
+    private bool _syncingTrackList;
 
     /// <summary>
     /// Rebuilds the data set list, keeping the selection pointed at the same
@@ -940,11 +945,34 @@ public sealed partial class MainWindow : Window
     {
         var keepId = selectId ?? SelectedDataset()?.Id;
 
-        TrackList.Items.Clear();
-        foreach (var dataset in _track.Datasets)
-            TrackList.Items.Add(new TrackListItem(dataset, ReferenceEquals(dataset, _track.Active)));
+        _syncingTrackList = true;
+        try
+        {
+            TrackList.Items.Clear();
+            foreach (var dataset in _track.Datasets)
+                TrackList.Items.Add(new TrackListItem(dataset, ReferenceEquals(dataset, _track.Active)));
 
-        TrackList.SelectedIndex = keepId is null ? -1 : IndexOfDataset(keepId);
+            TrackList.SelectedIndex = keepId is null ? -1 : IndexOfDataset(keepId);
+        }
+        finally
+        {
+            _syncingTrackList = false;
+        }
+    }
+
+    /// <summary>Shows or hides one data set's trail without discarding its points.</summary>
+    private void TrackVisible_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_syncingTrackList) return;
+        if (sender is not CheckBox box) return;
+        if (box.DataContext is not TrackListItem item) return;
+
+        var visible = box.IsChecked == true;
+        if (item.Dataset.Visible == visible) return;
+
+        item.Dataset.Visible = visible;
+        _track.Save();
+        _map.Invalidate();
     }
 
     private int IndexOfDataset(string id)

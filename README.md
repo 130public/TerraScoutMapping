@@ -229,8 +229,9 @@ Points go into a **data set**, and a new one is started every time you turn on
 **Follow my position** — so a weekend of separate outings does not collapse into
 one continuous line. Data sets are listed under the record button with their
 point count, distance and duration; the one being recorded draws brighter on the
-map than the rest. Each can be renamed, exported, or deleted individually, and
-double-clicking one jumps the map to where it started.
+map than the rest. Each row has a checkbox that shows or hides that trail on
+the map, and each data set can be renamed, exported, or deleted individually.
+Double-clicking one jumps the map to where it started.
 
 All data sets autosave to `%LOCALAPPDATA%\TerraScout\tracks.json` (a track file
 from an earlier version is imported on first run). Export writes a GPX 1.1

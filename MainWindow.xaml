@@ -366,13 +366,26 @@
                                       DoubleTapped="TrackList_DoubleTapped">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Spacing="1" Margin="0,4">
-                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Detail}"
-                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
+                                        <Grid ColumnSpacing="6" Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <CheckBox Grid.Column="0" MinWidth="0" Width="28"
+                                                      VerticalAlignment="Top"
+                                                      IsChecked="{Binding IsVisible}"
+                                                      Checked="TrackVisible_Changed"
+                                                      Unchecked="TrackVisible_Changed"
+                                                      ToolTipService.ToolTip="Show this data set on the map"
+                                                      AutomationProperties.Name="Show this data set on the map" />
+                                            <StackPanel Grid.Column="1" Spacing="1">
+                                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Detail}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
